@@ -144,21 +144,104 @@ process.on('unhandledRejection', (reason) => {
   console.error('Unhandled Promise Rejection (prevented crash):', reason);
 });
 
+function findExistingDistDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, 'dist'),
+    path.resolve(process.cwd(), 'dist'),
+    path.resolve(__dirname, '..', 'dist'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'index.html'))) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function findProjectRoot(): string {
+  const candidates = [__dirname, process.cwd(), path.resolve(__dirname, '..')];
+  for (const candidate of candidates) {
+    if (
+      fs.existsSync(path.join(candidate, 'index.html')) &&
+      fs.existsSync(path.join(candidate, 'package.json'))
+    ) {
+      return candidate;
+    }
+  }
+  return __dirname;
+}
+
+function mountProductionStatic(distDir: string) {
+  const indexFile = path.join(distDir, 'index.html');
+  console.log(`Serving production SPA from ${distDir}`);
+
+  app.use(express.static(distDir, { index: 'index.html' }));
+
+  // Express 4 & 5 compatible SPA fallback for all non-API GET/HEAD routes (including "/")
+  app.use((req: Request, res: Response, next) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api')) {
+      return next();
+    }
+
+    res.sendFile(indexFile, (err) => {
+      if (err) {
+        console.error(`Failed to send ${indexFile} for ${req.originalUrl}:`, err);
+        if (!res.headersSent) {
+          res.status(500).send('Application entry file could not be served.');
+        }
+      }
+    });
+  });
+}
+
 async function startServer() {
   try {
-    const distIndex = path.resolve(__dirname, 'dist', 'index.html');
-    const hasDist = fs.existsSync(distIndex);
-    const isProduction = process.env.NODE_ENV === 'production' || (!__filename.endsWith('.ts') && hasDist);
+    const projectRoot = findProjectRoot();
+    let distDir = findExistingDistDir();
+    const isProduction =
+      process.env.NODE_ENV === 'production' ||
+      (!__filename.endsWith('.ts') && (Boolean(distDir) || !process.env.VITE_DEV));
 
     if (isProduction) {
-      app.use(express.static(path.resolve(__dirname, 'dist')));
-      app.get('*', (_req: Request, res: Response) => {
-        res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
-      });
+      // If host (e.g. Hostinger) started server.js without running `npm run build` first,
+      // build dist/ automatically so GET / never returns 404.
+      if (!distDir) {
+        console.warn('dist/index.html not found in production mode. Building frontend bundle automatically with Vite...');
+        try {
+          const { build } = await import('vite');
+          const targetOutDir = path.resolve(projectRoot, 'dist');
+          await build({
+            root: projectRoot,
+            build: {
+              outDir: targetOutDir,
+              emptyOutDir: true,
+            },
+          });
+          distDir = findExistingDistDir();
+        } catch (buildErr) {
+          console.error('Automatic Vite build failed on startup:', buildErr);
+        }
+      }
+
+      if (distDir) {
+        mountProductionStatic(distDir);
+      } else {
+        // Last-resort fallback: serve via Vite middleware so root route still responds 200 OK
+        console.warn('Falling back to Vite middleware because dist/index.html is still unavailable.');
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          root: projectRoot,
+          server: { middlewareMode: true },
+          appType: 'spa',
+        });
+        app.use(vite.middlewares);
+      }
     } else {
       // Dynamic import of Vite for development server
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
+        root: projectRoot,
         server: { middlewareMode: true },
         appType: 'spa',
       });
@@ -166,7 +249,7 @@ async function startServer() {
     }
 
     const server = app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Server listening on http://0.0.0.0:${PORT}`);
+      console.log(`Server listening on http://0.0.0.0:${PORT} (mode=${isProduction ? 'production' : 'development'})`);
 
       // Test connection on startup if secrets are configured
       const status = getDbConfigStatus();
@@ -195,3 +278,5 @@ async function startServer() {
 startServer().catch((err) => {
   console.error('Fatal startServer error:', err);
 });
+
+export default app;
