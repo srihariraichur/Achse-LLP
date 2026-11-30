@@ -261,8 +261,8 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // 3. Fallback authentication when Firebase is not configured
     // Validates official admin email and configured password
     if (
-      (trimmedEmail === 'srihari@achse.in' || trimmedEmail === 'admin@achse.in') &&
-      trimmedPass === 'Sathya@12'
+      trimmedEmail === 'srihari@achse.in' &&
+      trimmedPass === 'Sathya@8'
     ) {
       clearFailedAttempts();
       const mockAdmin: AdminUser = {
