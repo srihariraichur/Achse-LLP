@@ -262,7 +262,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Validates official admin email and configured password
     if (
       trimmedEmail === 'srihari@achse.in' &&
-      trimmedPass === 'Sathya@8'
+      trimmedPass === 'Sathya@12'
     ) {
       clearFailedAttempts();
       const mockAdmin: AdminUser = {
