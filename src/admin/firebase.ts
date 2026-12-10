@@ -58,8 +58,11 @@ const firebaseConfig: FirebaseEnvConfig = {
   appId: env.VITE_FIREBASE_APP_ID || (window as any).__ACHSE_FIREBASE_CONFIG__?.appId || '',
 };
 
+const isPlaceholderValue = (val?: string) =>
+  !val || /^(your_|my_|replace_)/i.test(val.trim());
+
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.projectId
+  !isPlaceholderValue(firebaseConfig.apiKey) && !isPlaceholderValue(firebaseConfig.projectId)
 );
 
 let firebaseApp: FirebaseApp | null = null;

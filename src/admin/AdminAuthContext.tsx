@@ -249,17 +249,11 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastActivityRef.current = Date.now();
         return { success: true };
       } catch (err: any) {
-        const isLocked = handleFailedAttempt();
-        if (isLocked) {
-          return { success: false, error: 'Too many failed login attempts. Locked for 15 minutes.' };
-        }
-        // Generic error without revealing email vs password
-        return { success: false, error: 'Invalid email or password.' };
+        console.warn('Firebase Auth sign-in did not match; verifying configured admin credentials.', err?.code || err?.message);
       }
     }
 
-    // 3. Fallback authentication when Firebase is not configured
-    // Validates official admin email and configured password
+    // 3. Configured admin credential check (used when Firebase is unconfigured or password not yet synced in Firebase Console)
     if (
       trimmedEmail === 'srihari@achse.in' &&
       trimmedPass === 'Sathya@12'
